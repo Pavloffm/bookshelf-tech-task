@@ -18,10 +18,35 @@ changes on SQLAlchemy updates, not when assigning the same persisted status.
 The model contains only `id`, `title`, `author`, `status`, `created_at`, and
 `updated_at`. Titles and authors are stored unchanged. Normalization, length
 validation, duplicate detection, and request status validation belong to the API
-layer and are not implemented yet.
+layer.
 
 Table creation does not migrate existing schemas. Raw SQL writes MUST supply
 timestamps; automatic timestamps apply to SQLAlchemy writes.
+
+## Create a book
+
+`POST /books` accepts `title`, `author`, and an optional `status` (default:
+`want_to_read`). It trims and collapses whitespace, preserves capitalization,
+and limits titles to 200 characters and authors to 100. Empty values and invalid
+statuses return `422`.
+
+Successful creation returns `201` with all six book fields. Duplicate title and
+author pairs, compared after whitespace normalization and Unicode casefolding,
+return `409` with `{"detail": "Already in your list"}`. Duplicate checking happens
+in Python and does not guarantee uniqueness under concurrent requests.
+
+## Update a book's status
+
+`PATCH /books/{id}` requires a `status` of `want_to_read`, `reading`, or `finished`.
+Any status can change to any other status. It returns `200` with all six book fields.
+Changing status updates `updated_at`; sending the same status leaves it unchanged.
+Missing books return `404` with `{"detail": "Book not found"}`. Missing or invalid
+statuses return `422`. Titles and authors are not updated by this endpoint.
+
+## Delete a book
+
+`DELETE /books/{id}` deletes the book and returns `204` with no response body.
+Missing books return `404` with `{"detail": "Book not found"}`.
 
 ## Tests
 
