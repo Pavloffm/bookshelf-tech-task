@@ -11,8 +11,8 @@ import type { Book } from './types/book'
 function App() {
   const { data: books, isPending, isError, isFetching, refetch } = useBooks()
   const [editing, setEditing] = useState<Book>()
-  const [dirty, setDirty] = useState(false)
-  const [formVersion, setFormVersion] = useState(0)
+  const [editDirty, setEditDirty] = useState(false)
+  const [addFormVersion, setAddFormVersion] = useState(0)
   const [adding, setAdding] = useState(false)
   const [deletingId, setDeletingId] = useState<number>()
   const [message, setMessage] = useState('')
@@ -28,15 +28,15 @@ function App() {
     }
   })
 
-  function canSwitch() {
-    return !busy && (!dirty || window.confirm('Discard your unsaved changes?'))
+  function canSwitchEdit() {
+    return (
+      !busy && (!editDirty || window.confirm('Discard your unsaved changes?'))
+    )
   }
 
-  function resetForm() {
+  function resetEdit() {
     setEditing(undefined)
-    setAdding(false)
-    setDirty(false)
-    setFormVersion((version) => version + 1)
+    setEditDirty(false)
   }
 
   async function confirmDelete() {
@@ -56,8 +56,8 @@ function App() {
       <Header
         disabled={busy}
         onAddBook={() => {
-          if (busy || (editing && !canSwitch())) return
-          if (editing) resetForm()
+          if (busy || (editing && !canSwitchEdit())) return
+          if (editing) resetEdit()
           setAdding(true)
           setDeletingId(undefined)
           deletion.reset()
@@ -67,20 +67,30 @@ function App() {
 
       <main>
         <AddBookForm
-          key={`${formVersion}-${editing?.id ?? 'add'}`}
-          book={editing}
-          open={adding || Boolean(editing)}
+          key={addFormVersion}
+          open={adding}
           disabled={busy}
-          onDirtyChange={setDirty}
           onClose={(saved) => {
-            focusTarget.current = editing
-              ? `edit-book-${editing.id}`
-              : 'add-book-trigger'
-            setMessage(saved ? (editing ? 'Book updated.' : 'Book added.') : '')
-            if (editing || saved) resetForm()
-            else setAdding(false)
+            focusTarget.current = 'add-book-trigger'
+            setMessage(saved ? 'Book added.' : '')
+            setAdding(false)
+            if (saved) setAddFormVersion((version) => version + 1)
           }}
         />
+        {editing && (
+          <AddBookForm
+            key={editing.id}
+            book={editing}
+            open
+            disabled={busy}
+            onDirtyChange={setEditDirty}
+            onClose={(saved) => {
+              focusTarget.current = `edit-book-${editing.id}`
+              setMessage(saved ? 'Book updated.' : '')
+              resetEdit()
+            }}
+          />
+        )}
         {deletingBook && (
           <DeleteBookDialog
             key={deletingBook.id}
@@ -172,8 +182,9 @@ function App() {
                   book={book}
                   disabled={busy}
                   onEdit={() => {
-                    if (editing?.id === book.id || !canSwitch()) return
-                    setDirty(false)
+                    if (editing?.id === book.id || !canSwitchEdit()) return
+                    setAdding(false)
+                    setEditDirty(false)
                     setEditing(book)
                     setDeletingId(undefined)
                     deletion.reset()

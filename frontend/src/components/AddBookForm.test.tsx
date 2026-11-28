@@ -55,10 +55,10 @@ async function fillForm() {
 it('focuses the title and preserves the draft when cancelled', async () => {
   const confirm = vi.spyOn(window, 'confirm')
   const user = await fillForm()
-  expect((screen.getByLabelText('Status') as HTMLSelectElement).value).toBe(
-    'want_to_read',
-  )
-  await user.selectOptions(screen.getByLabelText('Status'), 'reading')
+  expect(
+    screen.getByRole('radio', { name: 'Want to read', checked: true }),
+  ).toBeDefined()
+  await user.click(screen.getByRole('radio', { name: 'Reading' }))
   await user.click(screen.getByRole('button', { name: 'Cancel' }))
   const trigger = screen.getByRole('button', { name: 'Add book' })
   expect(document.activeElement).toBe(trigger)
@@ -67,10 +67,49 @@ it('focuses the title and preserves the draft when cancelled', async () => {
   expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe(
     '  Dune   Messiah  ',
   )
-  expect((screen.getByLabelText('Status') as HTMLSelectElement).value).toBe(
-    'reading',
-  )
+  expect(
+    screen.getByRole('radio', { name: 'Reading', checked: true }),
+  ).toBeDefined()
   expect(confirm).not.toHaveBeenCalled()
+})
+
+it('provides mutually exclusive status radios with keyboard navigation', async () => {
+  const user = await fillForm()
+  const radios = screen.getAllByRole('radio')
+  expect(radios).toHaveLength(3)
+  expect(screen.getByRole('group', { name: 'Status' })).toBeDefined()
+  expect(
+    screen.getByRole('radio', { name: 'Want to read', checked: true }),
+  ).toBeDefined()
+  expect(
+    radios.filter((radio) => (radio as HTMLInputElement).checked),
+  ).toHaveLength(1)
+
+  const wantToRead = screen.getByRole('radio', { name: 'Want to read' })
+  await user.click(wantToRead)
+  expect((wantToRead as HTMLInputElement).checked).toBe(true)
+
+  const reading = screen.getByRole('radio', { name: 'Reading' })
+  await user.click(reading)
+  expect(
+    screen.getByRole('radio', { name: 'Reading', checked: true }),
+  ).toBeDefined()
+  expect(
+    radios.filter((radio) => (radio as HTMLInputElement).checked),
+  ).toHaveLength(1)
+  await user.click(screen.getByRole('radio', { name: 'Finished' }))
+  expect(
+    screen.getByRole('radio', { name: 'Finished', checked: true }),
+  ).toBeDefined()
+  expect(
+    radios.filter((radio) => (radio as HTMLInputElement).checked),
+  ).toHaveLength(1)
+
+  reading.focus()
+  await user.keyboard('{ArrowLeft}')
+  expect(
+    screen.getByRole('radio', { name: 'Want to read', checked: true }),
+  ).toBeDefined()
 })
 
 it('opens from the header and restores focus when dismissed with Escape', async () => {
@@ -198,6 +237,9 @@ it('blocks duplicate submissions while pending', async () => {
   )
   const saving = screen.getByRole('button', { name: 'Adding…' })
   expect((saving as HTMLButtonElement).disabled).toBe(true)
+  expect(
+    screen.getAllByRole('radio').every((radio) => radio.matches(':disabled')),
+  ).toBe(true)
   await user.click(saving)
   expect(fetchMock).toHaveBeenCalledTimes(2)
 })

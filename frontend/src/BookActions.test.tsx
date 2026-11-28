@@ -80,7 +80,7 @@ describe('book actions', () => {
     const trigger = await screen.findByRole('button', { name: 'Edit Dune' })
     await user.click(trigger)
     const dialog = screen.getByRole('dialog', { name: 'Edit book' })
-    await user.selectOptions(screen.getByLabelText('Status'), 'finished')
+    await user.click(screen.getByRole('radio', { name: 'Finished' }))
     fireEvent(dialog, new Event('cancel', { cancelable: true }))
     expect(screen.getByRole('dialog', { name: 'Edit book' })).toBe(dialog)
     fireEvent(dialog, new Event('cancel', { cancelable: true }))
@@ -104,9 +104,9 @@ describe('book actions', () => {
     expect(within(form).getByText('Dune')).toBeDefined()
     expect(within(form).getByText('Frank Herbert')).toBeDefined()
     expect(
-      (within(form).getByLabelText('Status') as HTMLSelectElement).value,
-    ).toBe('reading')
-    await user.selectOptions(within(form).getByLabelText('Status'), 'finished')
+      within(form).getByRole('radio', { name: 'Reading', checked: true }),
+    ).toBeDefined()
+    await user.click(within(form).getByRole('radio', { name: 'Finished' }))
     await user.click(within(form).getByRole('button', { name: 'Save changes' }))
 
     expect(await screen.findByRole('list', { name: 'Books' })).toBeDefined()
@@ -133,7 +133,7 @@ describe('book actions', () => {
     const user = userEvent.setup()
 
     await user.click(await screen.findByRole('button', { name: 'Edit Dune' }))
-    await user.selectOptions(screen.getByLabelText('Status'), 'finished')
+    await user.click(screen.getByRole('radio', { name: 'Finished' }))
     await user.click(
       screen.getByRole('button', { name: 'Edit A Wizard of Earthsea' }),
     )
@@ -172,14 +172,14 @@ describe('book actions', () => {
       const user = userEvent.setup()
 
       await user.click(await screen.findByRole('button', { name: 'Edit Dune' }))
-      await user.selectOptions(screen.getByLabelText('Status'), 'finished')
+      await user.click(screen.getByRole('radio', { name: 'Finished' }))
       await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
       expect(await screen.findByRole('alert')).toBeDefined()
       expect(rowFor('Dune').getByText('Reading')).toBeDefined()
-      expect((screen.getByLabelText('Status') as HTMLSelectElement).value).toBe(
-        'finished',
-      )
+      expect(
+        screen.getByRole('radio', { name: 'Finished', checked: true }),
+      ).toBeDefined()
     },
   )
 
@@ -250,7 +250,7 @@ describe('book actions', () => {
     const user = userEvent.setup()
 
     await user.click(await screen.findByRole('button', { name: 'Edit Dune' }))
-    await user.selectOptions(screen.getByLabelText('Status'), 'finished')
+    await user.click(screen.getByRole('radio', { name: 'Finished' }))
     await user.click(
       screen.getByRole('button', { name: 'Edit A Wizard of Earthsea' }),
     )
@@ -280,7 +280,8 @@ describe('book actions', () => {
     const user = userEvent.setup()
     renderApp()
     await user.click(await screen.findByRole('button', { name: 'Edit Dune' }))
-    await user.selectOptions(screen.getByLabelText('Status'), 'finished')
+    await user.click(screen.getByRole('radio', { name: 'Finished' }))
+    const statusRadios = screen.getAllByRole('radio')
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
     expect(
@@ -298,6 +299,11 @@ describe('book actions', () => {
       (screen.getByRole('button', { name: 'Add book' }) as HTMLButtonElement)
         .disabled,
     ).toBe(true)
+    expect(
+      statusRadios.every((radio) =>
+        (radio as HTMLInputElement).matches(':disabled'),
+      ),
+    ).toBe(true)
     finish(new Response(JSON.stringify({ ...books[0], status: 'finished' })))
     await screen.findByText('Book updated.')
   })
@@ -312,7 +318,7 @@ describe('book actions', () => {
     renderApp()
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Edit Dune' }))
-    await user.selectOptions(screen.getByLabelText('Status'), 'finished')
+    await user.click(screen.getByRole('radio', { name: 'Finished' }))
     await user.click(screen.getByRole('button', { name: 'Save changes' }))
 
     expect(await screen.findByText('Book updated.')).toBeDefined()
@@ -400,7 +406,7 @@ describe('book actions', () => {
       await user.click(screen.getByRole('button', { name: 'Add book' }))
       await user.type(screen.getByLabelText('Title'), 'Unfinished book')
       await user.type(screen.getByLabelText('Author'), 'Draft author')
-      await user.selectOptions(screen.getByLabelText('Status'), 'reading')
+      await user.click(screen.getByRole('radio', { name: 'Reading' }))
       await user.click(screen.getByRole('button', { name: 'Cancel' }))
 
       await user.click(screen.getByRole('button', { name: 'Delete Dune' }))
@@ -439,24 +445,72 @@ describe('book actions', () => {
       expect((screen.getByLabelText('Author') as HTMLInputElement).value).toBe(
         'Draft author',
       )
-      expect((screen.getByLabelText('Status') as HTMLSelectElement).value).toBe(
-        'reading',
-      )
+      expect(
+        screen.getByRole('radio', { name: 'Reading', checked: true }),
+      ).toBeDefined()
       expect(confirm).not.toHaveBeenCalled()
     },
   )
 
-  it('confirms dirty add form changes before switching to an edit', async () => {
-    fetchMock.mockResolvedValueOnce(booksResponse())
-    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
-    renderApp()
-    const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: 'Add book' }))
-    await user.type(screen.getByLabelText('Title'), 'New title')
-    await user.click(screen.getByRole('button', { name: 'Edit Dune' }))
-    expect(confirm).toHaveBeenCalledTimes(1)
-    expect(screen.getByRole('form', { name: 'Edit book' })).toBeDefined()
-  })
+  it.each(['cancelled', 'successful', 'failed'])(
+    'preserves an unfinished Add draft through a %s update without an unrelated discard prompt',
+    async (outcome) => {
+      fetchMock.mockResolvedValueOnce(booksResponse())
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+      renderApp()
+      const user = userEvent.setup()
+      await screen.findByRole('button', { name: 'Edit Dune' })
+      await user.click(screen.getByRole('button', { name: 'Add book' }))
+      await user.type(screen.getByLabelText('Title'), 'Unfinished book')
+      await user.type(screen.getByLabelText('Author'), 'Draft author')
+      await user.click(screen.getByRole('radio', { name: 'Finished' }))
+      await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+      await user.click(screen.getByRole('button', { name: 'Edit Dune' }))
+      expect(confirm).not.toHaveBeenCalled()
+      expect(
+        screen.getByRole('radio', { name: 'Reading', checked: true }),
+      ).toBeDefined()
+
+      if (outcome === 'cancelled') {
+        await user.click(screen.getByRole('button', { name: 'Cancel' }))
+        expect(fetchMock).toHaveBeenCalledTimes(1)
+      } else {
+        const updated = { ...books[0], status: 'want_to_read' as const }
+        await user.click(screen.getByRole('radio', { name: 'Want to read' }))
+        fetchMock.mockResolvedValueOnce(
+          outcome === 'successful'
+            ? new Response(JSON.stringify(updated))
+            : new Response(null, { status: 500 }),
+        )
+        if (outcome === 'successful')
+          fetchMock.mockResolvedValueOnce(booksResponse([updated, books[1]]))
+        await user.click(screen.getByRole('button', { name: 'Save changes' }))
+        if (outcome === 'successful') {
+          await screen.findByText('Book updated.')
+          expect(rowFor('Dune').getByText('Want to read')).toBeDefined()
+        } else {
+          await screen.findByRole('alert')
+          expect(rowFor('Dune').getByText('Reading')).toBeDefined()
+          confirm.mockReturnValueOnce(true)
+          await user.click(screen.getByRole('button', { name: 'Cancel' }))
+          expect(confirm).toHaveBeenCalledWith('Discard your unsaved changes?')
+        }
+      }
+
+      await user.click(screen.getByRole('button', { name: 'Add book' }))
+      expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe(
+        'Unfinished book',
+      )
+      expect((screen.getByLabelText('Author') as HTMLInputElement).value).toBe(
+        'Draft author',
+      )
+      expect(
+        screen.getByRole('radio', { name: 'Finished', checked: true }),
+      ).toBeDefined()
+      expect(confirm).toHaveBeenCalledTimes(outcome === 'failed' ? 1 : 0)
+    },
+  )
 
   it('dismisses delete with Escape before opening Add and focusing Title', async () => {
     fetchMock.mockResolvedValueOnce(booksResponse())
@@ -487,7 +541,7 @@ describe('book actions', () => {
     renderApp()
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Edit Dune' }))
-    await user.selectOptions(screen.getByLabelText('Status'), 'finished')
+    await user.click(screen.getByRole('radio', { name: 'Finished' }))
     await user.click(screen.getByRole('button', { name: 'Add book' }))
 
     expect(screen.getByRole('form', { name: 'Add a book' })).toBeDefined()

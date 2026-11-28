@@ -11,6 +11,24 @@ const initialDraft: CreateBookInput = {
   status: 'want_to_read',
 }
 
+const statusOptions = [
+  {
+    value: 'want_to_read',
+    label: 'Want to read',
+    selectedStyle: 'border-amber-300 bg-amber-50 text-amber-900',
+  },
+  {
+    value: 'reading',
+    label: 'Reading',
+    selectedStyle: 'border-emerald-300 bg-emerald-50 text-emerald-800',
+  },
+  {
+    value: 'finished',
+    label: 'Finished',
+    selectedStyle: 'border-zinc-400 bg-zinc-100 text-zinc-800',
+  },
+] as const
+
 const inputStyle =
   'mt-2 min-h-12 w-full rounded-xl border border-zinc-300 bg-zinc-50 px-4 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700'
 const buttonStyle =
@@ -54,12 +72,16 @@ function AddBookForm({
     const modal = dialog.current!
     const previousOverflow = document.body.style.overflow
     modal.showModal()
+    if (book)
+      modal
+        .querySelector<HTMLInputElement>('input[name="status"]:checked')
+        ?.focus()
     document.body.style.overflow = 'hidden'
     return () => {
       modal.close()
       document.body.style.overflow = previousOverflow
     }
-  }, [open])
+  }, [open, book])
 
   function close() {
     if (pending) return
@@ -177,38 +199,50 @@ function AddBookForm({
                   )}
                 </div>
               ))}
-            <div>
-              <label htmlFor="book-status" className="text-sm font-medium">
-                Status
-              </label>
-              <select
-                id="book-status"
-                name="status"
-                autoFocus={Boolean(book)}
-                value={draft.status}
-                aria-invalid={Boolean(fields.status)}
-                aria-describedby={fields.status ? 'status-error' : undefined}
-                onChange={(event) => {
-                  const status = event.target.value
-                  if (
-                    status === 'reading' ||
-                    status === 'want_to_read' ||
-                    status === 'finished'
-                  )
-                    setDraft({ ...draft, status })
-                }}
-                className={inputStyle}
-              >
-                <option value="want_to_read">Want to read</option>
-                <option value="reading">Reading</option>
-                <option value="finished">Finished</option>
-              </select>
+            <fieldset
+              aria-describedby={fields.status ? 'status-error' : undefined}
+            >
+              <legend className="text-sm font-medium">Status</legend>
+              <div className="mt-2 flex flex-wrap gap-1.5 sm:gap-2">
+                {statusOptions.map(({ value, label, selectedStyle }) => (
+                  <label key={value} className="relative cursor-pointer">
+                    <input
+                      type="radio"
+                      name="status"
+                      value={value}
+                      checked={draft.status === value}
+                      autoFocus={Boolean(book) && book?.status === value}
+                      required
+                      aria-invalid={Boolean(fields.status)}
+                      onChange={() => setDraft({ ...draft, status: value })}
+                      className="peer sr-only"
+                    />
+                    <span
+                      className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-2.5 py-2 text-xs font-medium transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-700 peer-disabled:cursor-wait peer-disabled:opacity-60 sm:px-3 sm:text-sm ${draft.status === value ? selectedStyle : 'border-zinc-200 bg-white text-zinc-600 hover:bg-zinc-50'}`}
+                    >
+                      <svg
+                        aria-hidden="true"
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className={`size-3 shrink-0 ${draft.status === value ? 'opacity-100' : 'opacity-0'}`}
+                      >
+                        <path d="m3 8 3 3 7-7" />
+                      </svg>
+                      {label}
+                    </span>
+                  </label>
+                ))}
+              </div>
               {fields.status && (
                 <p id="status-error" className="mt-2 text-sm text-red-800">
                   {fields.status}
                 </p>
               )}
-            </div>
+            </fieldset>
           </fieldset>
           <div>
             <div className="min-h-10">
