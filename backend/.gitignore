@@ -1,0 +1,5 @@
+__pycache__/
+books.db
+books.db-journal
+books.db-shm
+books.db-wal
