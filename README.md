@@ -43,6 +43,7 @@ accounts" later
     - I understand that it may make overdependency, but there are State-driven UI, several async states and likely next new features than need something more complicated than classic javascript approach to not refresh manually DOM tree.
 
 ## What to build plan
+- Add linters for backend and frontend with pre-commit
 - book db
     - id 
     - title str

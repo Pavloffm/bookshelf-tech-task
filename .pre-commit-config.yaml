@@ -1,0 +1,67 @@
+default_stages: [pre-commit]
+
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+        name: Gitleaks staged secrets
+        args: [--no-banner]
+
+  - repo: local
+    hooks:
+      - id: ruff-check
+        name: Ruff lint
+        entry: uv run --directory backend ruff check .
+        language: system
+        pass_filenames: false
+        files: ^backend/.*\.py$
+
+      - id: ruff-format
+        name: Ruff format check
+        entry: uv run --directory backend ruff format --check .
+        language: system
+        pass_filenames: false
+        files: ^backend/.*\.py$
+
+      - id: pyright
+        name: Pyright
+        entry: uv run --directory backend pyright
+        language: system
+        pass_filenames: false
+        files: ^backend/.*\.py$
+
+      - id: backend-tests
+        name: Backend tests
+        entry: uv run --directory backend python -m unittest discover -s tests -v
+        language: system
+        pass_filenames: false
+        files: ^backend/.*\.py$
+
+      - id: frontend-oxlint
+        name: Frontend Oxlint
+        entry: npm --prefix frontend run lint
+        language: system
+        pass_filenames: false
+        files: ^frontend/.*\.(js|jsx|ts|tsx|json)$
+
+      - id: frontend-stylelint
+        name: Frontend Stylelint
+        entry: npm --prefix frontend run lint:css
+        language: system
+        pass_filenames: false
+        files: ^frontend/.*\.css$
+
+      - id: frontend-typescript
+        name: Frontend TypeScript
+        entry: npm --prefix frontend run typecheck
+        language: system
+        pass_filenames: false
+        files: ^frontend/.*\.(js|jsx|ts|tsx|json)$
+
+      - id: frontend-prettier
+        name: Frontend Prettier
+        entry: npm --prefix frontend run format:check
+        language: system
+        pass_filenames: false
+        files: ^frontend/
