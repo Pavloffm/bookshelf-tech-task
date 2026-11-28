@@ -12,36 +12,29 @@ const initialDraft: CreateBookInput = {
 }
 
 const inputStyle =
-  'mt-2 min-h-11 w-full rounded-md border border-stone-400 bg-white px-3 py-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-800'
+  'mt-2 min-h-12 w-full rounded-xl border border-zinc-300 bg-zinc-50 px-4 py-3 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700'
 const buttonStyle =
-  'min-h-11 rounded-md px-5 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-800 disabled:cursor-wait disabled:opacity-60'
+  'min-h-11 rounded-full px-5 py-2 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-700 disabled:cursor-wait disabled:opacity-60'
 
 function AddBookForm({
   book,
-  initiallyOpen = false,
+  open,
   disabled = false,
   onDirtyChange,
-  onEditClose,
-  onSwitchToAdd,
-  onAddOpen,
+  onClose,
 }: {
   book?: Book
-  initiallyOpen?: boolean
+  open: boolean
   disabled?: boolean
   onDirtyChange?: (dirty: boolean) => void
-  onEditClose?: (saved: boolean) => void
-  onSwitchToAdd?: () => void
-  onAddOpen?: () => void
+  onClose: (saved: boolean) => void
 }) {
-  const [open, setOpen] = useState(Boolean(book) || initiallyOpen)
   const [draft, setDraft] = useState<CreateBookInput>(book ?? initialDraft)
   const [fields, setFields] = useState<
     Partial<Record<keyof CreateBookInput, string>>
   >({})
-  const [message, setMessage] = useState('')
-  const trigger = useRef<HTMLButtonElement>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
   const form = useRef<HTMLFormElement>(null)
-  const restoreFocus = useRef(false)
   const mutation = useAddBook()
   const update = useUpdateBook()
   const activeMutation = book ? update : mutation
@@ -57,20 +50,22 @@ function AddBookForm({
   }, [dirty, onDirtyChange])
 
   useEffect(() => {
-    if (!open && restoreFocus.current) {
-      trigger.current?.focus()
-      restoreFocus.current = false
+    if (!open) return
+    const modal = dialog.current!
+    const previousOverflow = document.body.style.overflow
+    modal.showModal()
+    document.body.style.overflow = 'hidden'
+    return () => {
+      modal.close()
+      document.body.style.overflow = previousOverflow
     }
   }, [open])
 
   function close() {
-    if (book) {
-      if (dirty && !window.confirm('Discard your unsaved changes?')) return
-      onEditClose?.(false)
+    if (pending) return
+    if (book && dirty && !window.confirm('Discard your unsaved changes?'))
       return
-    }
-    restoreFocus.current = true
-    setOpen(false)
+    onClose(false)
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -79,7 +74,7 @@ function AddBookForm({
     if (book) {
       try {
         await update.mutateAsync({ id: book.id, status: draft.status })
-        onEditClose?.(true)
+        onClose(true)
       } catch {
         // The mutation error is rendered below without clearing the draft.
       }
@@ -98,7 +93,6 @@ function AddBookForm({
         errors[field] = `Use ${limit} characters or fewer.`
     }
     setFields(errors)
-    setMessage('')
     mutation.reset()
     if (Object.keys(errors).length) {
       form.current
@@ -109,36 +103,22 @@ function AddBookForm({
     try {
       await mutation.mutateAsync(input)
       setDraft(initialDraft)
-      setMessage('Book added.')
-      close()
+      onClose(true)
     } catch (error) {
       if (error instanceof CreateBookError) setFields(error.fields)
     }
   }
 
   return (
-    <div className="mb-10">
-      <button
-        ref={trigger}
-        id="add-book-trigger"
-        type="button"
-        aria-expanded={open}
-        aria-controls="add-book-form"
-        hidden={open && !book}
-        disabled={pending}
-        onClick={() => {
-          if (book) {
-            onSwitchToAdd?.()
-            return
-          }
-          onAddOpen?.()
-          setMessage('')
-          setOpen(true)
-        }}
-        className={`${buttonStyle} bg-emerald-800 text-white hover:bg-emerald-900`}
-      >
-        Add book
-      </button>
+    <dialog
+      ref={dialog}
+      aria-labelledby="add-book-heading"
+      onCancel={(event) => {
+        event.preventDefault()
+        close()
+      }}
+      className="m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-3xl border border-black/5 bg-white p-6 text-[#1d1d1f] shadow-[0_24px_80px_rgb(0_0_0/0.2)] backdrop:bg-black/30 sm:p-8"
+    >
       {open && (
         <form
           ref={form}
@@ -146,9 +126,12 @@ function AddBookForm({
           aria-labelledby="add-book-heading"
           noValidate
           onSubmit={(event) => void submit(event)}
-          className={`${book ? 'mt-6 ' : ''}border-t border-stone-300 pt-6`}
+          className="space-y-6"
         >
-          <h2 id="add-book-heading" className="font-serif text-2xl">
+          <h2
+            id="add-book-heading"
+            className="text-2xl font-semibold tracking-tight"
+          >
             {book ? 'Edit book' : 'Add a book'}
           </h2>
           {book && (
@@ -227,49 +210,47 @@ function AddBookForm({
               )}
             </div>
           </fieldset>
-          {activeMutation.isError && (
-            <p role="alert" className="mt-5 text-sm text-red-800">
-              {book
-                ? update.error instanceof TypeError
-                  ? "Couldn't save your book. Check your connection and try again."
-                  : update.error?.message
-                : mutation.error instanceof CreateBookError
-                  ? mutation.error.message
-                  : "Couldn't add your book. Check your connection and try again."}
-            </p>
-          )}
-          <div className="mt-6 flex flex-wrap gap-3">
-            <button
-              type="submit"
-              disabled={pending}
-              className={`${buttonStyle} bg-emerald-800 text-white hover:bg-emerald-900`}
-            >
-              {book
-                ? update.isPending
-                  ? 'Saving…'
-                  : 'Save changes'
-                : mutation.isPending
-                  ? 'Adding…'
-                  : 'Add book'}
-            </button>
-            <button
-              type="button"
-              disabled={pending}
-              onClick={close}
-              className={`${buttonStyle} border border-stone-400 hover:bg-stone-100`}
-            >
-              Cancel
-            </button>
+          <div>
+            <div className="min-h-10">
+              {activeMutation.isError && (
+                <p role="alert" className="text-sm text-red-800">
+                  {book
+                    ? update.error instanceof TypeError
+                      ? "Couldn't save your book. Check your connection and try again."
+                      : update.error?.message
+                    : mutation.error instanceof CreateBookError
+                      ? mutation.error.message
+                      : "Couldn't add your book. Check your connection and try again."}
+                </p>
+              )}
+            </div>
+            <div className="mt-3 flex flex-wrap justify-end gap-3 border-t border-black/5 pt-4">
+              <button
+                type="submit"
+                disabled={pending}
+                className={`${buttonStyle} bg-blue-700 text-white hover:bg-blue-800`}
+              >
+                {book
+                  ? update.isPending
+                    ? 'Saving…'
+                    : 'Save changes'
+                  : mutation.isPending
+                    ? 'Adding…'
+                    : 'Add book'}
+              </button>
+              <button
+                type="button"
+                disabled={pending}
+                onClick={close}
+                className={`${buttonStyle} bg-zinc-100 text-zinc-700 hover:bg-zinc-200`}
+              >
+                Cancel
+              </button>
+            </div>
           </div>
         </form>
       )}
-      <p
-        aria-live="polite"
-        className={message ? 'mt-3 text-sm text-emerald-800' : 'sr-only'}
-      >
-        {message}
-      </p>
-    </div>
+    </dialog>
   )
 }
 

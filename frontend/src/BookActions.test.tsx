@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -68,6 +69,27 @@ afterEach(() => {
 })
 
 describe('book actions', () => {
+  it('confirms dirty modal dismissal and restores focus to the edited book', async () => {
+    fetchMock.mockResolvedValueOnce(booksResponse())
+    const confirm = vi
+      .spyOn(window, 'confirm')
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true)
+    renderApp()
+    const user = userEvent.setup()
+    const trigger = await screen.findByRole('button', { name: 'Edit Dune' })
+    await user.click(trigger)
+    const dialog = screen.getByRole('dialog', { name: 'Edit book' })
+    await user.selectOptions(screen.getByLabelText('Status'), 'finished')
+    fireEvent(dialog, new Event('cancel', { cancelable: true }))
+    expect(screen.getByRole('dialog', { name: 'Edit book' })).toBe(dialog)
+    fireEvent(dialog, new Event('cancel', { cancelable: true }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(trigger)
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it('edits only the status and displays the server-confirmed refreshed order', async () => {
     const updated = { ...books[0], status: 'finished' as const }
     fetchMock
@@ -181,7 +203,7 @@ describe('book actions', () => {
     expect(screen.getByRole('list', { name: 'Books' })).toBeDefined()
   })
 
-  it('requires inline delete confirmation and removes the book after 204', async () => {
+  it('confirms deletion in a separate dialog without changing the book row', async () => {
     fetchMock
       .mockResolvedValueOnce(booksResponse([books[0]]))
       .mockResolvedValueOnce(new Response(null, { status: 204 }))
@@ -189,10 +211,21 @@ describe('book actions', () => {
     renderApp()
     const user = userEvent.setup()
 
-    await user.click(await screen.findByRole('button', { name: 'Delete Dune' }))
+    const trigger = await screen.findByRole('button', { name: 'Delete Dune' })
+    const row = trigger.closest('li')!
+    const rowContent = row.innerHTML
+    await user.click(trigger)
+    const dialog = screen.getByRole('dialog', { name: 'Delete “Dune”?' })
+    expect(row.innerHTML).toBe(rowContent)
+    expect(row.contains(dialog)).toBe(false)
+    expect(document.activeElement).toBe(
+      within(dialog).getByRole('button', { name: 'Cancel' }),
+    )
     expect(screen.getByRole('button', { name: 'Delete book' })).toBeDefined()
     await user.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(document.activeElement).toBe(trigger)
+    expect(screen.queryByRole('dialog')).toBeNull()
 
     await user.click(screen.getByRole('button', { name: 'Delete Dune' }))
     await user.click(screen.getByRole('button', { name: 'Delete book' }))
@@ -202,6 +235,9 @@ describe('book actions', () => {
     expect(fetchMock).toHaveBeenNthCalledWith(2, '/api/books/9', {
       method: 'DELETE',
     })
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Add book' }),
+    )
   })
 
   it('cancels or accepts the window confirmation before switching a dirty edit', async () => {
@@ -302,7 +338,10 @@ describe('book actions', () => {
       'This book no longer exists',
     )
     expect(
-      rowFor('Dune').getByRole('button', { name: 'Delete book' }),
+      within(screen.getByRole('dialog', { name: 'Delete “Dune”?' })).getByRole(
+        'button',
+        { name: 'Delete book' },
+      ),
     ).toBeDefined()
     await user.click(screen.getByRole('button', { name: 'Delete book' }))
     await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1))
@@ -329,6 +368,16 @@ describe('book actions', () => {
       (screen.getByRole('button', { name: 'Deleting…' }) as HTMLButtonElement)
         .disabled,
     ).toBe(true)
+    const dialog = screen.getByRole('dialog', { name: 'Delete “Dune”?' })
+    fireEvent(dialog, new Event('cancel', { cancelable: true }))
+    expect(screen.getByRole('dialog')).toBe(dialog)
+    expect(
+      (
+        within(dialog).getByRole('button', {
+          name: 'Cancel',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true)
     expect(
       (
         rowFor('A Wizard of Earthsea').getByRole('button', {
@@ -339,6 +388,63 @@ describe('book actions', () => {
     finish(new Response(null, { status: 204 }))
     await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(1))
   })
+
+  it.each(['cancelled', 'successful', 'failed'])(
+    'preserves an unfinished Add draft through a %s deletion without a discard prompt',
+    async (outcome) => {
+      fetchMock.mockResolvedValueOnce(booksResponse())
+      const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+      renderApp()
+      const user = userEvent.setup()
+      await screen.findByRole('button', { name: 'Delete Dune' })
+      await user.click(screen.getByRole('button', { name: 'Add book' }))
+      await user.type(screen.getByLabelText('Title'), 'Unfinished book')
+      await user.type(screen.getByLabelText('Author'), 'Draft author')
+      await user.selectOptions(screen.getByLabelText('Status'), 'reading')
+      await user.click(screen.getByRole('button', { name: 'Cancel' }))
+
+      await user.click(screen.getByRole('button', { name: 'Delete Dune' }))
+      expect(confirm).not.toHaveBeenCalled()
+      expect(
+        screen.getByRole('dialog', { name: 'Delete “Dune”?' }),
+      ).toBeDefined()
+
+      if (outcome === 'cancelled') {
+        await user.click(screen.getByRole('button', { name: 'Cancel' }))
+        expect(fetchMock).toHaveBeenCalledTimes(1)
+      } else {
+        fetchMock.mockResolvedValueOnce(
+          new Response(null, {
+            status: outcome === 'successful' ? 204 : 500,
+          }),
+        )
+        if (outcome === 'successful') {
+          fetchMock.mockResolvedValueOnce(booksResponse([books[1]]))
+        }
+        await user.click(screen.getByRole('button', { name: 'Delete book' }))
+        if (outcome === 'successful') {
+          await screen.findByText('Book deleted.')
+          expect(screen.queryByRole('heading', { name: 'Dune' })).toBeNull()
+        } else {
+          await screen.findByRole('alert')
+          expect(rowFor('Dune').getByText('Frank Herbert')).toBeDefined()
+          await user.click(screen.getByRole('button', { name: 'Cancel' }))
+        }
+      }
+
+      await user.click(screen.getByRole('button', { name: 'Add book' }))
+      expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe(
+        'Unfinished book',
+      )
+      expect((screen.getByLabelText('Author') as HTMLInputElement).value).toBe(
+        'Draft author',
+      )
+      expect((screen.getByLabelText('Status') as HTMLSelectElement).value).toBe(
+        'reading',
+      )
+      expect(confirm).not.toHaveBeenCalled()
+    },
+  )
 
   it('confirms dirty add form changes before switching to an edit', async () => {
     fetchMock.mockResolvedValueOnce(booksResponse())
@@ -352,12 +458,21 @@ describe('book actions', () => {
     expect(screen.getByRole('form', { name: 'Edit book' })).toBeDefined()
   })
 
-  it('closes an inline delete confirmation and focuses Title when Add book opens', async () => {
+  it('dismisses delete with Escape before opening Add and focusing Title', async () => {
     fetchMock.mockResolvedValueOnce(booksResponse())
     renderApp()
     const user = userEvent.setup()
     await user.click(await screen.findByRole('button', { name: 'Delete Dune' }))
     expect(screen.getByRole('button', { name: 'Delete book' })).toBeDefined()
+    fireEvent(
+      screen.getByRole('dialog'),
+      new Event('cancel', { cancelable: true }),
+    )
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Delete Dune' }),
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(1)
 
     await user.click(screen.getByRole('button', { name: 'Add book' }))
 

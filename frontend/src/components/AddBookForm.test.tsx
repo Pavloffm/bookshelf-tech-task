@@ -1,5 +1,12 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, render, screen, waitFor } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import App from '../App'
@@ -29,18 +36,24 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   client.clear()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
 async function fillForm() {
   const user = userEvent.setup()
-  await user.click(screen.getByRole('button', { name: 'Add book' }))
+  await user.click(
+    within(screen.getByRole('banner')).getByRole('button', {
+      name: 'Add book',
+    }),
+  )
   await user.type(screen.getByLabelText('Title'), '  Dune   Messiah  ')
   await user.type(screen.getByLabelText('Author'), ' Frank   Herbert ')
   return user
 }
 
 it('focuses the title and preserves the draft when cancelled', async () => {
+  const confirm = vi.spyOn(window, 'confirm')
   const user = await fillForm()
   expect((screen.getByLabelText('Status') as HTMLSelectElement).value).toBe(
     'want_to_read',
@@ -57,6 +70,38 @@ it('focuses the title and preserves the draft when cancelled', async () => {
   expect((screen.getByLabelText('Status') as HTMLSelectElement).value).toBe(
     'reading',
   )
+  expect(confirm).not.toHaveBeenCalled()
+})
+
+it('opens from the header and restores focus when dismissed with Escape', async () => {
+  const user = userEvent.setup()
+  const trigger = within(screen.getByRole('banner')).getByRole('button', {
+    name: 'Add book',
+  })
+  await user.click(trigger)
+  const dialog = screen.getByRole('dialog', { name: 'Add a book' })
+  expect(document.activeElement).toBe(screen.getByLabelText('Title'))
+  expect(document.body.style.overflow).toBe('hidden')
+  fireEvent(dialog, new Event('cancel', { cancelable: true }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(document.activeElement).toBe(trigger)
+  expect(document.body.style.overflow).toBe('')
+})
+
+it('does not dismiss the dialog while adding a book', async () => {
+  const user = await fillForm()
+  fetchMock.mockImplementationOnce(() => new Promise(() => {}))
+  const dialog = screen.getByRole('dialog', { name: 'Add a book' })
+  await user.click(within(dialog).getByRole('button', { name: 'Add book' }))
+  fireEvent(dialog, new Event('cancel', { cancelable: true }))
+  expect(screen.getByRole('dialog')).toBe(dialog)
+  expect(
+    (
+      within(dialog).getByRole('button', {
+        name: 'Cancel',
+      }) as HTMLButtonElement
+    ).disabled,
+  ).toBe(true)
 })
 
 it('rejects whitespace-only and overlong normalized values without posting', async () => {
@@ -65,7 +110,11 @@ it('rejects whitespace-only and overlong normalized values without posting', asy
   await user.type(screen.getByLabelText('Title'), '   ')
   await user.clear(screen.getByLabelText('Author'))
   await user.type(screen.getByLabelText('Author'), 'a'.repeat(101))
-  await user.click(screen.getByRole('button', { name: 'Add book' }))
+  await user.click(
+    within(screen.getByRole('dialog')).getByRole('button', {
+      name: 'Add book',
+    }),
+  )
   expect(screen.getByText('Enter a title.')).toBeDefined()
   expect(screen.getByText('Use 100 characters or fewer.')).toBeDefined()
   expect(document.activeElement).toBe(screen.getByLabelText('Title'))
@@ -83,7 +132,11 @@ it.each([
 ])('preserves values on HTTP %s', async (status, data, message) => {
   const user = await fillForm()
   fetchMock.mockResolvedValueOnce(response(data, status))
-  await user.click(screen.getByRole('button', { name: 'Add book' }))
+  await user.click(
+    within(screen.getByRole('dialog')).getByRole('button', {
+      name: 'Add book',
+    }),
+  )
   expect((await screen.findByRole('alert')).textContent).toBe(message)
   expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe(
     '  Dune   Messiah  ',
@@ -91,10 +144,42 @@ it.each([
   if (status === 422) expect(screen.getByText('Invalid title')).toBeDefined()
 })
 
+it('keeps error space reserved while retrying a duplicate book', async () => {
+  const user = await fillForm()
+  fetchMock.mockResolvedValueOnce(
+    response({ detail: 'Already in your list' }, 409),
+  )
+  const dialog = screen.getByRole('dialog')
+  await user.click(within(dialog).getByRole('button', { name: 'Add book' }))
+  const alert = await screen.findByRole('alert')
+  const errorSpace = alert.parentElement!
+  expect(errorSpace.classList.contains('min-h-10')).toBe(true)
+  let finish: (value: Response) => void = () => {}
+  fetchMock.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  await user.click(within(dialog).getByRole('button', { name: 'Add book' }))
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(errorSpace.isConnected).toBe(true)
+  expect(errorSpace.classList.contains('min-h-10')).toBe(true)
+  finish(response({ detail: 'Already in your list' }, 409))
+  expect((await screen.findByRole('alert')).parentElement).toBe(errorSpace)
+  expect((screen.getByLabelText('Title') as HTMLInputElement).value).toBe(
+    '  Dune   Messiah  ',
+  )
+})
+
 it('preserves values on network failure and allows retry', async () => {
   const user = await fillForm()
   fetchMock.mockRejectedValueOnce(new TypeError('Network error'))
-  await user.click(screen.getByRole('button', { name: 'Add book' }))
+  await user.click(
+    within(screen.getByRole('dialog')).getByRole('button', {
+      name: 'Add book',
+    }),
+  )
   expect((await screen.findByRole('alert')).textContent).toContain(
     'Check your connection',
   )
@@ -106,7 +191,11 @@ it('preserves values on network failure and allows retry', async () => {
 it('blocks duplicate submissions while pending', async () => {
   const user = await fillForm()
   fetchMock.mockImplementationOnce(() => new Promise(() => {}))
-  await user.click(screen.getByRole('button', { name: 'Add book' }))
+  await user.click(
+    within(screen.getByRole('dialog')).getByRole('button', {
+      name: 'Add book',
+    }),
+  )
   const saving = screen.getByRole('button', { name: 'Adding…' })
   expect((saving as HTMLButtonElement).disabled).toBe(true)
   await user.click(saving)
@@ -129,7 +218,11 @@ it.each([false, true])(
     fetchMock.mockResolvedValueOnce(
       refreshFails ? response({}, 500) : response([book]),
     )
-    await user.click(screen.getByRole('button', { name: 'Add book' }))
+    await user.click(
+      within(screen.getByRole('dialog')).getByRole('button', {
+        name: 'Add book',
+      }),
+    )
     await screen.findByText('Book added.')
     expect(document.activeElement).toBe(
       screen.getByRole('button', { name: 'Add book' }),
