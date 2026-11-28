@@ -1,4 +1,4 @@
-import type { Book, CreateBookInput } from '../types/book'
+import type { Book, BookStatus, CreateBookInput } from '../types/book'
 
 export class CreateBookError extends Error {
   fields: Partial<Record<keyof CreateBookInput, string>>
@@ -47,4 +47,42 @@ export async function getBooks(signal?: AbortSignal): Promise<Book[]> {
   }
 
   return response.json()
+}
+
+export async function updateBookStatus({
+  id,
+  status,
+}: {
+  id: number
+  status: BookStatus
+}): Promise<Book> {
+  const response = await fetch(`/api/books/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status }),
+  })
+  if (response.status === 404) {
+    throw new Error(
+      'This book no longer exists. Refresh your books and try again.',
+    )
+  }
+  if (response.status === 422) {
+    throw new Error('Choose a valid reading status and try again.')
+  }
+  if (!response.ok) {
+    throw new Error("Couldn't save your book. Please try again.")
+  }
+  return response.json()
+}
+
+export async function deleteBook(id: number): Promise<void> {
+  const response = await fetch(`/api/books/${id}`, { method: 'DELETE' })
+  if (response.status === 404) {
+    throw new Error(
+      'This book no longer exists. Refresh your books and try again.',
+    )
+  }
+  if (!response.ok) {
+    throw new Error("Couldn't delete your book. Please try again.")
+  }
 }

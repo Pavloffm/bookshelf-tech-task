@@ -1,9 +1,52 @@
 import BookListItem from './components/BookListItem'
+import { useEffect, useRef, useState } from 'react'
+import { useIsMutating } from '@tanstack/react-query'
 import AddBookForm from './components/AddBookForm'
 import { useBooks } from './hooks/useBooks'
+import { useDeleteBook } from './hooks/useDeleteBook'
+import type { Book } from './types/book'
 
 function App() {
   const { data: books, isPending, isError, isFetching, refetch } = useBooks()
+  const [editing, setEditing] = useState<Book>()
+  const [dirty, setDirty] = useState(false)
+  const [formVersion, setFormVersion] = useState(0)
+  const [adding, setAdding] = useState(false)
+  const [deletingId, setDeletingId] = useState<number>()
+  const [message, setMessage] = useState('')
+  const focusTarget = useRef<string>(undefined)
+  const deletion = useDeleteBook()
+  const busy = useIsMutating({ mutationKey: ['book-write'] }) > 0
+
+  useEffect(() => {
+    if (focusTarget.current) {
+      document.getElementById(focusTarget.current)?.focus()
+      focusTarget.current = undefined
+    }
+  })
+
+  function canSwitch() {
+    return !busy && (!dirty || window.confirm('Discard your unsaved changes?'))
+  }
+
+  function resetForm() {
+    setEditing(undefined)
+    setAdding(false)
+    setDirty(false)
+    setFormVersion((version) => version + 1)
+  }
+
+  async function confirmDelete() {
+    if (busy || deletingId === undefined) return
+    try {
+      await deletion.mutateAsync(deletingId)
+      setDeletingId(undefined)
+      setMessage('Book deleted.')
+      focusTarget.current = 'add-book-trigger'
+    } catch {
+      // Keep the confirmation open so the user can retry.
+    }
+  }
 
   return (
     <main className="mx-auto max-w-4xl px-5 py-12 text-stone-900 sm:px-8 sm:py-20">
@@ -13,7 +56,35 @@ function App() {
         </h1>
       </header>
 
-      <AddBookForm />
+      <AddBookForm
+        key={`${formVersion}-${editing?.id ?? 'add'}`}
+        book={editing}
+        initiallyOpen={adding}
+        disabled={busy}
+        onDirtyChange={setDirty}
+        onAddOpen={() => {
+          setDeletingId(undefined)
+          deletion.reset()
+          setMessage('')
+        }}
+        onEditClose={(saved) => {
+          focusTarget.current = `edit-book-${editing?.id}`
+          setMessage(saved ? 'Book updated.' : '')
+          resetForm()
+        }}
+        onSwitchToAdd={() => {
+          if (!canSwitch()) return
+          resetForm()
+          setAdding(true)
+          setMessage('')
+        }}
+      />
+      <p
+        aria-live="polite"
+        className={message ? 'mb-6 text-sm text-emerald-800' : 'sr-only'}
+      >
+        {message}
+      </p>
 
       <section
         aria-label="Your books"
@@ -71,7 +142,41 @@ function App() {
         {books !== undefined && books.length > 0 && (
           <ul aria-label="Books" className="divide-y divide-stone-200">
             {books.map((book) => (
-              <BookListItem key={book.id} book={book} />
+              <BookListItem
+                key={book.id}
+                book={book}
+                disabled={busy}
+                confirmingDelete={deletingId === book.id}
+                deleting={deletion.isPending && deletingId === book.id}
+                error={
+                  deletingId === book.id && deletion.isError
+                    ? deletion.error instanceof TypeError
+                      ? "Couldn't delete your book. Check your connection and try again."
+                      : deletion.error.message
+                    : undefined
+                }
+                onEdit={() => {
+                  if (editing?.id === book.id || !canSwitch()) return
+                  setDirty(false)
+                  setEditing(book)
+                  setDeletingId(undefined)
+                  deletion.reset()
+                  setMessage('')
+                }}
+                onDelete={() => {
+                  if (!canSwitch()) return
+                  resetForm()
+                  setDeletingId(book.id)
+                  deletion.reset()
+                  setMessage('')
+                }}
+                onConfirmDelete={() => void confirmDelete()}
+                onCancelDelete={() => {
+                  setDeletingId(undefined)
+                  deletion.reset()
+                  focusTarget.current = `delete-book-${book.id}`
+                }}
+              />
             ))}
           </ul>
         )}

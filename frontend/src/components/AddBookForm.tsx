@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
 import { CreateBookError } from '../api/books'
 import { useAddBook } from '../hooks/useAddBook'
-import type { CreateBookInput } from '../types/book'
+import { useUpdateBook } from '../hooks/useUpdateBook'
+import type { Book, CreateBookInput } from '../types/book'
 
 const initialDraft: CreateBookInput = {
   title: '',
@@ -15,9 +16,25 @@ const inputStyle =
 const buttonStyle =
   'min-h-11 rounded-md px-5 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-800 disabled:cursor-wait disabled:opacity-60'
 
-function AddBookForm() {
-  const [open, setOpen] = useState(false)
-  const [draft, setDraft] = useState(initialDraft)
+function AddBookForm({
+  book,
+  initiallyOpen = false,
+  disabled = false,
+  onDirtyChange,
+  onEditClose,
+  onSwitchToAdd,
+  onAddOpen,
+}: {
+  book?: Book
+  initiallyOpen?: boolean
+  disabled?: boolean
+  onDirtyChange?: (dirty: boolean) => void
+  onEditClose?: (saved: boolean) => void
+  onSwitchToAdd?: () => void
+  onAddOpen?: () => void
+}) {
+  const [open, setOpen] = useState(Boolean(book) || initiallyOpen)
+  const [draft, setDraft] = useState<CreateBookInput>(book ?? initialDraft)
   const [fields, setFields] = useState<
     Partial<Record<keyof CreateBookInput, string>>
   >({})
@@ -26,6 +43,18 @@ function AddBookForm() {
   const form = useRef<HTMLFormElement>(null)
   const restoreFocus = useRef(false)
   const mutation = useAddBook()
+  const update = useUpdateBook()
+  const activeMutation = book ? update : mutation
+  const pending = disabled || activeMutation.isPending
+  const dirty = book
+    ? draft.status !== book.status
+    : draft.title !== '' ||
+      draft.author !== '' ||
+      draft.status !== initialDraft.status
+
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
 
   useEffect(() => {
     if (!open && restoreFocus.current) {
@@ -35,13 +64,27 @@ function AddBookForm() {
   }, [open])
 
   function close() {
+    if (book) {
+      if (dirty && !window.confirm('Discard your unsaved changes?')) return
+      onEditClose?.(false)
+      return
+    }
     restoreFocus.current = true
     setOpen(false)
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (mutation.isPending) return
+    if (pending) return
+    if (book) {
+      try {
+        await update.mutateAsync({ id: book.id, status: draft.status })
+        onEditClose?.(true)
+      } catch {
+        // The mutation error is rendered below without clearing the draft.
+      }
+      return
+    }
     const input = {
       ...draft,
       title: draft.title.trim().replace(/\s+/gu, ' '),
@@ -77,11 +120,18 @@ function AddBookForm() {
     <div className="mb-10">
       <button
         ref={trigger}
+        id="add-book-trigger"
         type="button"
         aria-expanded={open}
         aria-controls="add-book-form"
-        hidden={open}
+        hidden={open && !book}
+        disabled={pending}
         onClick={() => {
+          if (book) {
+            onSwitchToAdd?.()
+            return
+          }
+          onAddOpen?.()
           setMessage('')
           setOpen(true)
         }}
@@ -96,45 +146,54 @@ function AddBookForm() {
           aria-labelledby="add-book-heading"
           noValidate
           onSubmit={(event) => void submit(event)}
-          className="border-t border-stone-300 pt-6"
+          className={`${book ? 'mt-6 ' : ''}border-t border-stone-300 pt-6`}
         >
           <h2 id="add-book-heading" className="font-serif text-2xl">
-            Add a book
+            {book ? 'Edit book' : 'Add a book'}
           </h2>
-          <fieldset disabled={mutation.isPending} className="mt-5 space-y-5">
-            {(['title', 'author'] as const).map((field) => (
-              <div key={field}>
-                <label
-                  htmlFor={`book-${field}`}
-                  className="text-sm font-medium"
-                >
-                  {field === 'title' ? 'Title' : 'Author'}
-                </label>
-                <input
-                  id={`book-${field}`}
-                  name={field}
-                  autoFocus={field === 'title'}
-                  required
-                  value={draft[field]}
-                  aria-invalid={Boolean(fields[field])}
-                  aria-describedby={
-                    fields[field] ? `${field}-error` : undefined
-                  }
-                  onChange={(event) =>
-                    setDraft({ ...draft, [field]: event.target.value })
-                  }
-                  className={inputStyle}
-                />
-                {fields[field] && (
-                  <p
-                    id={`${field}-error`}
-                    className="mt-2 text-sm text-red-800"
+          {book && (
+            <div className="mt-5 min-w-0">
+              <p className="font-semibold wrap-anywhere">{book.title}</p>
+              <p className="mt-1 text-sm wrap-anywhere text-stone-600">
+                {book.author}
+              </p>
+            </div>
+          )}
+          <fieldset disabled={pending} className="mt-5 space-y-5">
+            {!book &&
+              (['title', 'author'] as const).map((field) => (
+                <div key={field}>
+                  <label
+                    htmlFor={`book-${field}`}
+                    className="text-sm font-medium"
                   >
-                    {fields[field]}
-                  </p>
-                )}
-              </div>
-            ))}
+                    {field === 'title' ? 'Title' : 'Author'}
+                  </label>
+                  <input
+                    id={`book-${field}`}
+                    name={field}
+                    autoFocus={field === 'title'}
+                    required
+                    value={draft[field]}
+                    aria-invalid={Boolean(fields[field])}
+                    aria-describedby={
+                      fields[field] ? `${field}-error` : undefined
+                    }
+                    onChange={(event) =>
+                      setDraft({ ...draft, [field]: event.target.value })
+                    }
+                    className={inputStyle}
+                  />
+                  {fields[field] && (
+                    <p
+                      id={`${field}-error`}
+                      className="mt-2 text-sm text-red-800"
+                    >
+                      {fields[field]}
+                    </p>
+                  )}
+                </div>
+              ))}
             <div>
               <label htmlFor="book-status" className="text-sm font-medium">
                 Status
@@ -142,6 +201,7 @@ function AddBookForm() {
               <select
                 id="book-status"
                 name="status"
+                autoFocus={Boolean(book)}
                 value={draft.status}
                 aria-invalid={Boolean(fields.status)}
                 aria-describedby={fields.status ? 'status-error' : undefined}
@@ -167,24 +227,34 @@ function AddBookForm() {
               )}
             </div>
           </fieldset>
-          {mutation.isError && (
+          {activeMutation.isError && (
             <p role="alert" className="mt-5 text-sm text-red-800">
-              {mutation.error instanceof CreateBookError
-                ? mutation.error.message
-                : "Couldn't add your book. Check your connection and try again."}
+              {book
+                ? update.error instanceof TypeError
+                  ? "Couldn't save your book. Check your connection and try again."
+                  : update.error?.message
+                : mutation.error instanceof CreateBookError
+                  ? mutation.error.message
+                  : "Couldn't add your book. Check your connection and try again."}
             </p>
           )}
           <div className="mt-6 flex flex-wrap gap-3">
             <button
               type="submit"
-              disabled={mutation.isPending}
+              disabled={pending}
               className={`${buttonStyle} bg-emerald-800 text-white hover:bg-emerald-900`}
             >
-              {mutation.isPending ? 'Adding…' : 'Add book'}
+              {book
+                ? update.isPending
+                  ? 'Saving…'
+                  : 'Save changes'
+                : mutation.isPending
+                  ? 'Adding…'
+                  : 'Add book'}
             </button>
             <button
               type="button"
-              disabled={mutation.isPending}
+              disabled={pending}
               onClick={close}
               className={`${buttonStyle} border border-stone-400 hover:bg-stone-100`}
             >
