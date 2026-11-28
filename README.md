@@ -30,38 +30,38 @@ variables are required.
 
 ## Decisions
 - The exact set of statuses, and what (if anything) happens when a status changes
-    - Enum of all possible statuses
+    - Statuses: `want_to_read`, `reading`, `finished`.
     - Any status can be changed to any other status
-    - If the status not changed and their is a request to change status to the same one then just return 200, done
-        - Not change change_at, just exit earlier then change change_at
-    - Reject not enumerated statuses 422
-        - Draw as error on Frontend part
-    - If book not exist 404
-        - Draw as error on Frontend part
+    - Requests with an unchanged status return 200
+        - updated_at stays unchanged
+    - The backend rejects statuses outside the enum with 422
+        - The frontend shows an error
+    - If the book does not exist, the backend returns 404
+        - The frontend shows an error
     - Final source of truth is database
-    - PATCH return the full updated information about book to redraw UI in real time
-    - Make a few unit tests to make sure that functionality works correct
+    - PATCH returns the full updated book so the UI reflects the saved changes
+    - Tests cover status changes and error cases
 - The default sort order of the list
-    - Order by status priority. There were a way to default sort by updated_at or created_at. But this is a personal bookshelf app, so I choiced first show currently reading books in changed_at DESC order, then want_to_read and finally finished. It is more good to user that uses this app to control what is it currently reading rather then just bookself of books. Order by status rank (reading, want_to_read, finished), then updated_at DESC, then id DESC.
+    - Order by status priority. There were a way to default sort by updated_at or created_at. But this is a personal bookshelf app, so I choiced first show currently reading books in updated_at DESC order, then want_to_read and finally finished. It is more good to user that uses this app to control what is it currently reading rather then just bookself of books. Order by status rank (reading, want_to_read, finished), then updated_at DESC, then id DESC.
 - Whether the same book can be added twice, and how you handle it
     - The same book can not be added twice
         - Without unique ID of book, ISBN it won't be that forward to determine duplicates, but ISBN can be overengeniering in this situation and make user experience worse, by adding cell of asking for some unknown ISBN
-        - Check duplicates by title + author, there is too small chance that title + author have two different books
-            - Normalize title and author
-                - Trim and collapse repeated inner spaces.
-                - casefold
-            - Compare them, if they are the same then repeat error of duplicating
-                - On frontend part, return it is as error, good visible and understandable, without clearing everything from form!
-    - When duplicates return error 409 "Already in your list"
+        - The backend checks duplicates by title + author, since two different books are unlikely to share both
+            - It normalizes title and author
+                - It trims and collapses repeated inner spaces
+                - It applies casefold
+            - Matching values produce a duplicate error
+                - The frontend shows a clear error without clearing the form
+    - Duplicates return 409 "Already in your list"
 - What the UI does while data is loading, or when a request fails
     - Loading
-        - Add spinner, for situations when data loading is long to make sure that user will know that data still loading
-            - Reserving space to prevent jumpings of interface
-            - "Loading your books…" with making effect that loading is happening
+        - The UI shows a spinner so the user knows data is still loading
+            - It reserves space to prevent layout shifts
+            - It displays "Loading your books…"
     - Request fails
-        - Change spinner to "Couldn't load your books" 
-        - Add retry button
-            - Try fetch process again
+        - The UI replaces the spinner with "Couldn't load your books"
+        - It shows a retry button
+            - Clicking it fetches the books again
 - What the data model looks like - and what would change if we added "user
 accounts" later
     - Current model is one table of books
@@ -70,42 +70,39 @@ accounts" later
     - I choosed React, Vite, Tailwind, TanStack Query because I have most of my experience using it
     - I understand that it may make overdependency, but there are State-driven UI, several async states and likely next new features than need something more complicated than classic javascript approach to not refresh manually DOM tree.
 
-## What to build plan
-- Add linters for backend and frontend with pre-commit
-- Add github CI
-- book db
-    - id 
-    - title str
-    - author str
-    - status (want_to_read, reading, finished | str enum) str
-    - created_at DateTime
-    - updated_at DateTime
+## Implementation
 
-- Adding book
-    - Validation step (on backend)
-        - Trim leading and trailing whitespace, and collapse repeated inner spaces
-        - Reject empty or whitespace-only values
+- Book database (SQLite with SQLAlchemy)
+    - id: integer
+    - title: string
+    - author: string
+    - status: enum (`want_to_read`, `reading`, `finished`), defaults to `want_to_read`
+    - created_at: DateTime
+    - updated_at: DateTime
+
+- Adding a book
+    - Validation on the backend
+        - The backend trims leading and trailing whitespace and collapses repeated inner whitespace
+        - It rejects empty or whitespace-only values
         - Max length of 200 characters for the title and 100 for the author
         - Status must be one of the enum values
-        - Duplication check 
-
-- After make backend, make frontend
+        - Invalid values return 422
+        - Duplicate check
+            - The backend compares normalized title and author using `casefold`
+            - Duplicates return 409, "Already in your list"
 
 ## My addition decisions
-- I won't add ratings and notes, because it is hard feature for this project
-- Also add sort by adding/modified date, helpful feature to find things and not hard in implementation
-- I will add search, small feature that is very helpful
-- I won't add tags, because it is quite hard thing for this project and hard for users to use
-- Add Full editing book - title, author after make minimal prototype, very helpful feature that must be
-- Empty states just write to user that it already did
-- I will add good interface to make better user experience
-- I added delete API part and frontend to be able delete books
-- Also make confirm windows to delete and discard editting to make sure to not lose user changes
+- Ratings and notes are omitted to keep the task focused
+- Tags are omitted to keep the task focused
+- Empty states explain when the bookshelf is empty or no books match the filter
+- The interface provides clear feedback for user actions
+- The API and frontend support deleting books
+- Confirmation dialogs protect against accidental deletion and discarding unsaved status changes
 
-## Things that I am not implemented yet
+## With more time
 - CI for frontend tests
 - Concurrent requests from adding the same book twice
-- Add full editing
+- Full editing of title and author
 - Search
 - User-selectable sorting
 - Make more better discard after cancel editting, better user interface, not it just standart one

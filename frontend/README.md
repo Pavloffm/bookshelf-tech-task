@@ -1,6 +1,6 @@
 # Frontend
 
-Read-only bookshelf built with React, TypeScript, Vite, Tailwind CSS, and TanStack Query.
+Personal bookshelf built with React, TypeScript, Vite, Tailwind CSS, and TanStack Query. Supports adding, listing, filtering, updating reading status, and deleting books.
 
 ## Start
 
