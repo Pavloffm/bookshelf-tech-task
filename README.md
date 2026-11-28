@@ -1,5 +1,33 @@
 # Bookshelf Tech Task
 
+## Run locally
+
+Prerequisites: Python 3.12+, uv, and Node.js 24 with npm.
+
+From the repository root, start the backend:
+
+```bash
+cd backend
+uv sync --locked
+uv run fastapi dev src/backend/main.py
+```
+
+In a second terminal, start the frontend from the repository root:
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Open the URL printed by Vite, usually http://localhost:5173.
+Keep both terminals running. The frontend proxies API requests to
+the backend at http://127.0.0.1:8000.
+
+SQLite creates `backend/books.db` automatically on startup.
+Books persist between restarts. No accounts, API keys, or environment
+variables are required.
+
 ## Decisions
 - The exact set of statuses, and what (if anything) happens when a status changes
     - Enum of all possible statuses
@@ -74,6 +102,14 @@ accounts" later
 - I added delete API part and frontend to be able delete books
 - Also make confirm windows to delete and discard editting to make sure to not lose user changes
 
-## To add in future
+## Things that I am not implemented yet
+- CI for frontend tests
+- Concurrent requests from adding the same book twice
+- Add full editing
+- Search
+- User-selectable sorting
+- Make more better discard after cancel editting, better user interface, not it just standart one
+
+## Possible to add in future
 - Whether the same book can be added twice, and how you handle it
     - Add fuzzy duplicate comparison, to compare this kind of similiar authors (Herbert, Frank <-> Frank Herbert) and titles (Harry Potter and the Philosopher's Stone <-> Harry Potter and the Sorcerer's Stone)
