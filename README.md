@@ -44,6 +44,7 @@ accounts" later
 
 ## What to build plan
 - Add linters for backend and frontend with pre-commit
+- Add github CI
 - book db
     - id 
     - title str
