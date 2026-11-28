@@ -61,6 +61,19 @@ accounts" later
         - Status must be one of the enum values
         - Duplication check 
 
+- After make backend, make frontend
+
+## My addition decisions
+- I won't add ratings and notes, because it is hard feature for this project
+- Also add sort by adding/modified date, helpful feature to find things and not hard in implementation
+- I will add search, small feature that is very helpful
+- I won't add tags, because it is quite hard thing for this project and hard for users to use
+- Add Full editing book - title, author after make minimal prototype, very helpful feature that must be
+- Empty states just write to user that it already did
+- I will add good interface to make better user experience
+- I added delete API part and frontend to be able delete books
+- Also make confirm windows to delete and discard editting to make sure to not lose user changes
+
 ## To add in future
 - Whether the same book can be added twice, and how you handle it
     - Add fuzzy duplicate comparison, to compare this kind of similiar authors (Herbert, Frank <-> Frank Herbert) and titles (Harry Potter and the Philosopher's Stone <-> Harry Potter and the Sorcerer's Stone)
