@@ -1,0 +1,11 @@
+# Local tooling
+.serena/
+
+# Secrets and local configuration
+.env
+.env.*
+!.env.example
+
+# OS files
+.DS_Store
+Thumbs.db
