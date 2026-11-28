@@ -111,6 +111,56 @@ describe('bookshelf', () => {
     ).toEqual([...books].reverse().map((book) => book.title))
   })
 
+  it.each(['reading', 'want_to_read', 'finished'])(
+    'filters by %s without fetching again and preserves server order',
+    async (status) => {
+      fetchMock.mockResolvedValue(booksResponse([...books].reverse()))
+      renderApp()
+      await screen.findByRole('list', { name: 'Books' })
+      const user = userEvent.setup()
+      const filter = screen.getByRole('combobox', { name: 'Status' })
+
+      await user.selectOptions(filter, status)
+
+      expect(
+        within(screen.getByRole('list', { name: 'Books' }))
+          .getAllByRole('heading')
+          .map((heading) => heading.textContent),
+      ).toEqual(
+        [...books]
+          .reverse()
+          .filter((book) => book.status === status)
+          .map((book) => book.title),
+      )
+      await user.selectOptions(filter, 'all')
+      expect(screen.getAllByRole('listitem')).toHaveLength(books.length)
+      expect(fetchMock).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('shows a distinct no-match state and can reset the filter', async () => {
+    fetchMock.mockResolvedValue(booksResponse([books[0]]))
+    renderApp()
+    await screen.findByRole('list', { name: 'Books' })
+    const user = userEvent.setup()
+
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: 'Status' }),
+      'finished',
+    )
+
+    expect(
+      screen.getByRole('heading', { name: 'No books with this status.' }),
+    ).toBeDefined()
+    expect(screen.queryByText('Your bookshelf is empty.')).toBeNull()
+    expect(screen.queryByRole('list')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Show all books' }))
+    expect(screen.getByRole('list', { name: 'Books' })).toBeDefined()
+    expect(
+      screen.getByRole('option', { name: 'All books', selected: true }),
+    ).toBeDefined()
+  })
+
   it('shows the empty state', async () => {
     fetchMock.mockResolvedValue(booksResponse([]))
     renderApp()
@@ -119,6 +169,16 @@ describe('bookshelf', () => {
       await screen.findByRole('heading', { name: 'Your bookshelf is empty.' }),
     ).toBeDefined()
     expect(screen.queryByRole('list')).toBeNull()
+    await userEvent
+      .setup()
+      .selectOptions(
+        screen.getByRole('combobox', { name: 'Status' }),
+        'reading',
+      )
+    expect(
+      screen.getByRole('heading', { name: 'Your bookshelf is empty.' }),
+    ).toBeDefined()
+    expect(screen.queryByText('No books with this status.')).toBeNull()
   })
 
   it('shows an error for an unsuccessful HTTP response', async () => {

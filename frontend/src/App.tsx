@@ -16,14 +16,21 @@ function App() {
   const [adding, setAdding] = useState(false)
   const [deletingId, setDeletingId] = useState<number>()
   const [message, setMessage] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
   const focusTarget = useRef<string>(undefined)
   const deletion = useDeleteBook()
   const busy = useIsMutating({ mutationKey: ['book-write'] }) > 0
   const deletingBook = books?.find((book) => book.id === deletingId)
+  const visibleBooks = books?.filter(
+    (book) => statusFilter === 'all' || book.status === statusFilter,
+  )
 
   useEffect(() => {
     if (focusTarget.current) {
-      document.getElementById(focusTarget.current)?.focus()
+      const target =
+        document.getElementById(focusTarget.current) ??
+        document.getElementById('status-filter')
+      target?.focus()
       focusTarget.current = undefined
     }
   })
@@ -119,6 +126,24 @@ function App() {
           {message}
         </p>
 
+        <div className="mb-5 flex flex-wrap items-center gap-3">
+          <label htmlFor="status-filter" className="text-sm font-medium">
+            Status
+          </label>
+          <select
+            id="status-filter"
+            value={statusFilter}
+            disabled={busy}
+            onChange={(event) => setStatusFilter(event.target.value)}
+            className="min-h-11 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-base focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 disabled:cursor-wait disabled:opacity-60"
+          >
+            <option value="all">All books</option>
+            <option value="reading">Reading</option>
+            <option value="want_to_read">Want to read</option>
+            <option value="finished">Finished</option>
+          </select>
+        </div>
+
         <section
           aria-label="Your books"
           className="overflow-hidden rounded-2xl border border-black/5 bg-white shadow-[0_2px_12px_rgb(0_0_0/0.03)]"
@@ -174,9 +199,29 @@ function App() {
             </div>
           )}
 
-          {books !== undefined && books.length > 0 && (
+          {books !== undefined &&
+            books.length > 0 &&
+            visibleBooks?.length === 0 && (
+              <div
+                role="status"
+                className="flex min-h-64 flex-col items-center justify-center gap-4 p-6 text-center"
+              >
+                <h2 className="text-xl font-semibold tracking-tight">
+                  No books with this status.
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setStatusFilter('all')}
+                  className="min-h-11 rounded-full bg-blue-50 px-5 py-2 text-sm font-medium text-blue-700 hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-700"
+                >
+                  Show all books
+                </button>
+              </div>
+            )}
+
+          {visibleBooks !== undefined && visibleBooks.length > 0 && (
             <ul aria-label="Books" className="divide-y divide-black/5">
-              {books.map((book) => (
+              {visibleBooks.map((book) => (
                 <BookListItem
                   key={book.id}
                   book={book}

@@ -69,6 +69,31 @@ afterEach(() => {
 })
 
 describe('book actions', () => {
+  it('keeps the filter after an edit and focuses it when the edited row disappears', async () => {
+    const updated = { ...books[0], status: 'finished' as const }
+    fetchMock
+      .mockResolvedValueOnce(booksResponse())
+      .mockResolvedValueOnce(new Response(JSON.stringify(updated)))
+      .mockResolvedValueOnce(booksResponse([books[1], updated]))
+    renderApp()
+    await screen.findByRole('list', { name: 'Books' })
+    const user = userEvent.setup()
+    const filter = screen.getByRole('combobox', { name: 'Status' })
+    await user.selectOptions(filter, 'reading')
+    await user.click(screen.getByRole('button', { name: 'Edit Dune' }))
+    await user.click(screen.getByRole('radio', { name: 'Finished' }))
+    await user.click(screen.getByRole('button', { name: 'Save changes' }))
+
+    await screen.findByRole('heading', { name: 'No books with this status.' })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(
+      screen.getByRole('option', { name: 'Reading', selected: true }),
+    ).toBeDefined()
+    expect(document.activeElement).toBe(filter)
+    await user.selectOptions(filter, 'finished')
+    expect(screen.getByRole('heading', { name: 'Dune' })).toBeDefined()
+  })
+
   it('confirms dirty modal dismissal and restores focus to the edited book', async () => {
     fetchMock.mockResolvedValueOnce(booksResponse())
     const confirm = vi
