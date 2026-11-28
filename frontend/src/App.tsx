@@ -1,4 +1,5 @@
 import BookListItem from './components/BookListItem'
+import AddBookForm from './components/AddBookForm'
 import { useBooks } from './hooks/useBooks'
 
 function App() {
@@ -11,6 +12,8 @@ function App() {
           My bookshelf
         </h1>
       </header>
+
+      <AddBookForm />
 
       <section
         aria-label="Your books"
