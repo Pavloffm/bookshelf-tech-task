@@ -1,121 +1,79 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import BookListItem from './components/BookListItem'
+import { useBooks } from './hooks/useBooks'
 
 function App() {
-  const [count, setCount] = useState(0)
+  const { data: books, isPending, isError, isFetching, refetch } = useBooks()
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
-        </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+    <main className="mx-auto max-w-4xl px-5 py-12 text-stone-900 sm:px-8 sm:py-20">
+      <header className="mb-10">
+        <h1 className="font-serif text-4xl tracking-tight sm:text-5xl">
+          My bookshelf
+        </h1>
+      </header>
 
-      <div className="ticks"></div>
+      <section
+        aria-label="Your books"
+        className="min-h-64 border-t border-stone-300"
+      >
+        {isPending && (
+          <div
+            role="status"
+            className="flex min-h-64 items-center justify-center gap-3 text-stone-600"
+          >
+            <span
+              aria-hidden="true"
+              className="size-5 animate-spin rounded-full border-2 border-stone-300 border-t-emerald-800 motion-reduce:animate-none"
+            />
+            Loading your books…
+          </div>
+        )}
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
+        {isError && (
+          <div
+            role="alert"
+            className="flex min-h-32 flex-wrap items-center justify-between gap-4 py-6"
+          >
+            <div>
+              <p className="font-medium">Couldn't load your books</p>
+              {books !== undefined && (
+                <p className="mt-1 text-sm text-stone-600">
+                  Showing your last loaded books.
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => void refetch()}
+              disabled={isFetching}
+              className="min-h-11 rounded-md bg-emerald-800 px-5 py-2 text-sm font-medium text-white hover:bg-emerald-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-800 disabled:cursor-wait disabled:opacity-60"
+            >
+              {isFetching ? 'Retrying…' : 'Retry'}
+            </button>
+          </div>
+        )}
+
+        {books?.length === 0 && (
+          <div
+            role="status"
+            className="flex min-h-64 flex-col items-center justify-center gap-2 text-center"
+          >
+            <h2 className="font-serif text-2xl">Your bookshelf is empty.</h2>
+            <p className="text-stone-600">
+              Your books will appear here once added.
+            </p>
+          </div>
+        )}
+
+        {books !== undefined && books.length > 0 && (
+          <ul aria-label="Books" className="divide-y divide-stone-200">
+            {books.map((book) => (
+              <BookListItem key={book.id} book={book} />
+            ))}
           </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
+        )}
       </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+    </main>
   )
 }
 

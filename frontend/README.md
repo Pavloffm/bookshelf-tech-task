@@ -1,32 +1,39 @@
-# React + TypeScript + Vite
+# Frontend
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Read-only bookshelf built with React, TypeScript, Vite, Tailwind CSS, and TanStack Query.
 
-Currently, two official plugins are available:
+## Start
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Start the backend in `../backend`:
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+```bash
+uv run fastapi dev src/backend/main.py
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+Then, from this directory:
+
+```bash
+npm install
+npm run dev
+```
+
+Open the URL printed by Vite. The development server proxies `/api/books` to
+`http://127.0.0.1:8000/books`. The frontend preserves the backend's order:
+reading, want to read, finished; then `updated_at DESC` and `id DESC`.
+
+The screen handles loading, empty results, and request failures with manual retry.
+Previously loaded books remain visible during background refreshes.
+
+Production hosting MUST route `/api/*` to the backend with the `/api` prefix
+removed. The Vite development proxy is not included in the built static files.
+
+## Checks
+
+```bash
+npm test
+npm run build
+npm run typecheck
+npm run lint
+npm run lint:css
+npm run format:check
+```
